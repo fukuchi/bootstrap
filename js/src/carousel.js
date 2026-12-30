@@ -324,7 +324,7 @@ class Carousel extends BaseComponent {
     const activeElement = this._getActive()
     const isNext = order === ORDER_NEXT
     const nextElement = element || getNextActiveElement(this._getItems(), activeElement, isNext, this._config.wrap)
-	const nextNextElement = element || getNextActiveElement(this._getItems(), nextElement, isNext, this._config.wrap)
+    const nextNextElement = element || getNextActiveElement(this._getItems(), nextElement, isNext, this._config.wrap)
 
     if (nextElement === activeElement) {
       return
@@ -338,7 +338,7 @@ class Carousel extends BaseComponent {
         direction: this._orderToDirection(order),
         from: this._getItemIndex(activeElement),
         to: nextElementIndex,
-		nextNextTarget: nextNextElement
+        nextNextTarget: nextNextElement
       })
     }
 
