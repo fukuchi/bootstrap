@@ -1314,6 +1314,55 @@ describe('Carousel', () => {
     })
   })
 
+  describe('nextNextTarget', () => {
+    // Runs `action` on a four-item carousel and returns the ids of `relatedTarget` and `nextNextTarget`
+    const getTargets = (activeIndex, action, config = {}) => {
+      fixtureEl.innerHTML = [
+        '<div class="carousel">',
+        '  <div class="carousel-inner">',
+        ...[0, 1, 2, 3].map(index => `<div id="item${index}" class="carousel-item${index === activeIndex ? ' active' : ''}">item</div>`),
+        '  </div>',
+        '</div>'
+      ].join('')
+
+      const carouselEl = fixtureEl.querySelector('.carousel')
+      const carousel = new Carousel(carouselEl, config)
+      const targets = []
+
+      carouselEl.addEventListener('slide.bs.carousel', event => {
+        targets.push(event.relatedTarget.id, event.nextNextTarget.id)
+      })
+
+      action(carousel)
+
+      return targets
+    }
+
+    it('should be the item after the next one on next()', () => {
+      expect(getTargets(0, carousel => carousel.next())).toEqual(['item1', 'item2'])
+    })
+
+    it('should be the item before the previous one on prev()', () => {
+      expect(getTargets(3, carousel => carousel.prev())).toEqual(['item2', 'item1'])
+    })
+
+    it('should wrap around', () => {
+      expect(getTargets(2, carousel => carousel.next())).toEqual(['item3', 'item0'])
+    })
+
+    it('should be the last item itself when wrap is disabled', () => {
+      expect(getTargets(2, carousel => carousel.next(), { wrap: false })).toEqual(['item3', 'item3'])
+    })
+
+    it('should be the item following the target when moving forward with to()', () => {
+      expect(getTargets(0, carousel => carousel.to(2))).toEqual(['item2', 'item3'])
+    })
+
+    it('should be the item preceding the target when moving backward with to()', () => {
+      expect(getTargets(3, carousel => carousel.to(1))).toEqual(['item1', 'item0'])
+    })
+  })
+
   describe('rtl function', () => {
     it('"_directionToOrder" and "_orderToDirection" must return the right results', () => {
       fixtureEl.innerHTML = '<div></div>'
