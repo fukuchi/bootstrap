@@ -158,12 +158,16 @@ class Carousel extends BaseComponent {
     this._clearInterval()
     this._updateInterval()
 
-    let intervalTime = this._config.interval
-    if (useOffset && this._config.intervalOffset !== null) {
-      intervalTime = this._config.intervalOffset
-    }
+    const hasOffset = useOffset && this._config.intervalOffset !== null
 
-    this._interval = setInterval(() => this.nextWhenVisible(), intervalTime)
+    this._interval = setInterval(() => {
+      if (hasOffset) {
+        // The offset only applies to the first tick, even if that tick is skipped
+        this.cycle()
+      }
+
+      this.nextWhenVisible()
+    }, hasOffset ? this._config.intervalOffset : this._config.interval)
   }
 
   _maybeEnableCycle() {

@@ -643,44 +643,37 @@ describe('Carousel', () => {
       })
     })
 
-    it('should call pause method on mouse over with pause equal to hover', () => {
-      return new Promise(resolve => {
-        fixtureEl.innerHTML = '<div class="carousel"></div>'
+    it('should skip slides without pausing while hovered with pause equal to hover', () => {
+      fixtureEl.innerHTML = '<div class="carousel">item</div>'
 
-        const carouselEl = fixtureEl.querySelector('.carousel')
-        const carousel = new Carousel(carouselEl)
+      const carouselEl = fixtureEl.querySelector('.carousel')
+      const carousel = new Carousel(carouselEl)
 
-        const spy = spyOn(carousel, 'pause')
+      const spyPause = spyOn(carousel, 'pause')
+      const spyNext = spyOn(carousel, 'next')
 
-        const mouseOverEvent = createEvent('mouseover')
-        carouselEl.dispatchEvent(mouseOverEvent)
+      carouselEl.dispatchEvent(createEvent('mouseover'))
+      carousel.nextWhenVisible()
 
-        setTimeout(() => {
-          expect(spy).toHaveBeenCalled()
-          resolve()
-        }, 10)
-      })
+      expect(spyPause).not.toHaveBeenCalled()
+      expect(spyNext).not.toHaveBeenCalled()
     })
 
-    it('should call `maybeEnableCycle` on mouse out with pause equal to hover', () => {
-      return new Promise(resolve => {
-        fixtureEl.innerHTML = '<div class="carousel" data-bs-ride="true"></div>'
+    it('should resume sliding without restarting the cycle on mouse out with pause equal to hover', () => {
+      fixtureEl.innerHTML = '<div class="carousel" data-bs-ride="true">item</div>'
 
-        const carouselEl = fixtureEl.querySelector('.carousel')
-        const carousel = new Carousel(carouselEl)
+      const carouselEl = fixtureEl.querySelector('.carousel')
+      const carousel = new Carousel(carouselEl)
 
-        const spyEnable = spyOn(carousel, '_maybeEnableCycle').and.callThrough()
-        const spyCycle = spyOn(carousel, 'cycle')
+      const spyCycle = spyOn(carousel, 'cycle')
+      const spyNext = spyOn(carousel, 'next')
 
-        const mouseOutEvent = createEvent('mouseout')
-        carouselEl.dispatchEvent(mouseOutEvent)
+      carouselEl.dispatchEvent(createEvent('mouseover'))
+      carouselEl.dispatchEvent(createEvent('mouseout'))
+      carousel.nextWhenVisible()
 
-        setTimeout(() => {
-          expect(spyEnable).toHaveBeenCalled()
-          expect(spyCycle).toHaveBeenCalled()
-          resolve()
-        }, 10)
-      })
+      expect(spyCycle).not.toHaveBeenCalled()
+      expect(spyNext).toHaveBeenCalledTimes(1)
     })
   })
 
@@ -1080,6 +1073,107 @@ describe('Carousel', () => {
       carousel.cycle()
 
       expect(carousel._config.interval).toEqual(9385)
+    })
+  })
+
+  describe('intervalOffset', () => {
+    beforeEach(() => {
+      jasmine.clock().install()
+    })
+
+    afterEach(() => {
+      jasmine.clock().uninstall()
+    })
+
+    // Runs a carousel for 20s and returns the times (in ms) at which it slid.
+    // `actions` maps a time to a callback run just before the clock moves past it.
+    const getSlideTimes = (config, actions = {}) => {
+      fixtureEl.innerHTML = [
+        '<div class="carousel">',
+        '  <div class="carousel-inner">',
+        '    <div class="carousel-item active">item 1</div>',
+        '    <div class="carousel-item">item 2</div>',
+        '    <div class="carousel-item">item 3</div>',
+        '  </div>',
+        '</div>'
+      ].join('')
+
+      const carouselEl = fixtureEl.querySelector('.carousel')
+      const slideTimes = []
+      const step = 50
+      let now = 0
+
+      carouselEl.addEventListener('slide.bs.carousel', event => {
+        if (!event.defaultPrevented) {
+          slideTimes.push(now)
+        }
+      })
+
+      const carousel = new Carousel(carouselEl, { ride: 'carousel', interval: 5000, ...config })
+
+      while (now < 20000) {
+        if (actions[now]) {
+          actions[now](carouselEl)
+        }
+
+        now += step
+        jasmine.clock().tick(step)
+      }
+
+      carousel.dispose()
+
+      return slideTimes
+    }
+
+    const enter = element => element.dispatchEvent(createEvent('mouseover'))
+    const leave = element => element.dispatchEvent(createEvent('mouseout'))
+    const hide = element => {
+      element.style.visibility = 'hidden'
+    }
+
+    const show = element => {
+      element.style.visibility = 'visible'
+    }
+
+    it('should only use the regular interval when it is null', () => {
+      expect(getSlideTimes({ intervalOffset: null })).toEqual([5000, 10000, 15000, 20000])
+    })
+
+    it('should use the offset for the first slide only', () => {
+      expect(getSlideTimes({ intervalOffset: 1000 })).toEqual([1000, 6000, 11000, 16000])
+    })
+
+    it('should keep the timing when the first slide is skipped by hovering', () => {
+      expect(getSlideTimes({ intervalOffset: 1000 }, { 500: enter, 1500: leave })).toEqual([6000, 11000, 16000])
+    })
+
+    it('should keep the timing when hovering over several slides', () => {
+      expect(getSlideTimes({ intervalOffset: 1000 }, { 500: enter, 7300: leave })).toEqual([11000, 16000])
+    })
+
+    it('should keep the timing when a later slide is skipped by hovering', () => {
+      expect(getSlideTimes({ intervalOffset: 1000 }, { 5500: enter, 6500: leave })).toEqual([1000, 11000, 16000])
+    })
+
+    it('should keep the timing when the carousel is not visible for the first slide', () => {
+      expect(getSlideTimes({ intervalOffset: 1000 }, { 0: hide, 1500: show })).toEqual([6000, 11000, 16000])
+    })
+
+    it('should keep the timing when the first slide event is prevented', () => {
+      const preventOnce = element => {
+        // Capture phase on the parent, so that it runs before the recording listener
+        element.parentElement.addEventListener('slide.bs.carousel', event => event.preventDefault(), { capture: true, once: true })
+      }
+
+      expect(getSlideTimes({ intervalOffset: 1000 }, { 0: preventOnce })).toEqual([6000, 11000, 16000])
+    })
+
+    it('should keep the timing when the offset is longer than the interval', () => {
+      expect(getSlideTimes({ intervalOffset: 7000 }, { 6500: enter, 7500: leave })).toEqual([12000, 17000])
+    })
+
+    it('should keep the timing when the offset is much shorter than the interval', () => {
+      expect(getSlideTimes({ intervalOffset: 100 }, { 50: enter, 4000: leave })).toEqual([5100, 10100, 15100])
     })
   })
 
